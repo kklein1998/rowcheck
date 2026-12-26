@@ -1,0 +1,115 @@
+{
+  "key_column": "编号",
+  "columns": [
+    "编号",
+    "品名",
+    "备注",
+    "数量"
+  ],
+  "unchanged": 2,
+  "added": [
+    {
+      "at": {
+        "record": 6,
+        "line": 8
+      },
+      "cells": [
+        "004",
+        "纸",
+        "",
+        "1"
+      ]
+    }
+  ],
+  "removed": [
+    {
+      "at": {
+        "record": 5,
+        "line": 7
+      },
+      "cells": [
+        "003",
+        "纸",
+        "",
+        "1"
+      ]
+    }
+  ],
+  "changed": [
+    {
+      "key": "001",
+      "before": {
+        "record": 2,
+        "line": 3
+      },
+      "after": {
+        "record": 3,
+        "line": 4
+      },
+      "fields": [
+        {
+          "column": "数量",
+          "before": "03",
+          "after": "04"
+        }
+      ]
+    }
+  ],
+  "conflicts": [
+    {
+      "key": "002",
+      "before": [
+        {
+          "at": {
+            "record": 3,
+            "line": 5
+          },
+          "cells": [
+            "002",
+            "笔",
+            "红",
+            "1"
+          ]
+        },
+        {
+          "at": {
+            "record": 4,
+            "line": 6
+          },
+          "cells": [
+            "002",
+            "笔",
+            "蓝",
+            "2"
+          ]
+        }
+      ],
+      "after": [
+        {
+          "at": {
+            "record": 1,
+            "line": 2
+          },
+          "cells": [
+            "002",
+            "笔",
+            "绿",
+            "4"
+          ]
+        },
+        {
+          "at": {
+            "record": 5,
+            "line": 7
+          },
+          "cells": [
+            "002",
+            "笔",
+            "黄",
+            "5"
+          ]
+        }
+      ]
+    }
+  ]
+}

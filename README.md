@@ -1,0 +1,67 @@
+# RowCheck · 重复编号的 CSV 明细核对
+
+同一个编号下可以有多条明细。给出新旧两份 UTF-8 CSV 和一个列名，程序按完整内容抵消相同行，把确定的变化与需要人工核对的记录分开。库和命令行均使用 MoonBit，仅依赖标准库。运行时只读取指定文件，向标准输出写 JSON。
+
+本仓库提供命令行原型和可复用的核对函数，全部示例均为合成数据。
+
+## 运行样例
+
+在包含 `moon.mod` 的目录中运行。已在 Windows x64 上用 `moonc v1.0.0-rc3+59b6157b9` 验证。默认目标为 `wasm`，使用工具链自带的 `moonrun`。需要与该版本兼容的 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和已编译的标准库。
+
+```sh
+moon run --frozen cmd/main -- --key 编号 examples/before.csv examples/after.csv
+```
+
+将 `编号` 换成要分组的列名，随后依次给出旧表和新表路径。路径或列名中有空格时请加引号。`--help` 可查看用法。成功返回 0，包括存在冲突的情况。参数、读文件、编码或表格结构错误返回 2，诊断写入标准错误，标准输出为空。判断能否自动使用结果时要检查 `conflicts`。
+
+### 如何读结果
+
+[旧表](examples/before.csv) 和 [新表](examples/after.csv) 分别有 6 条合成明细。列名相同，顺序不同。[预期 JSON](examples/expected.json) 按旧表的 `columns` 解读两侧所有 `cells`，每个值都是字符串。
+
+| 编号 | 结果 | 回表核查 |
+| --- | --- | --- |
+| `001` | 1 条抵消，另 1 条的数量从 `03` 改为 `04` | 旧表第 2 条记录从第 3 行开始，新表第 3 条记录从第 4 行开始 |
+| `002` | 1 组冲突，包含两边各 2 条候选记录 | 旧表第 5、6 行，新表第 2、7 行。无法确定红、蓝各对应哪一种新颜色 |
+| `003` | 删除 1 条 | 旧表第 7 行 |
+| `004` | 新增 1 条 | 新表第 8 行 |
+| `01` | 抵消 1 条 | 和 `001` 分开核对 |
+
+`record` 是表头之后从 1 数起的数据记录序号。`line` 是包括表头在内、从 1 数起的起始物理行号。引号内的换行会增加行号。样例中每一侧的记录数都能核回 6 条，分别是 2 条抵消、1 条修改、1 条单侧记录和 2 条冲突明细。
+
+## 作为库调用
+
+在本模块的其他包中，将 `"kklein1998/rowcheck"` 加入 `moon.pkg` 的 `import`。调用者可直接读取 `Report` 中的数组，遇到输入错误时捕获 `@rowcheck.Invalid(message)`。接口和报告类型见 [compare.mbt](compare.mbt)，记录位置和输入错误见 [csv.mbt](csv.mbt)。
+
+```moonbit
+test "same id, one remaining pair" {
+  let r = @rowcheck.compare("id,n\nA,1\nA,2", "n,id\n3,A\n1,A", key="id")
+  assert_eq(r.unchanged, 1)
+  assert_eq(r.changed[0].fields[0].after, "3")
+  assert_true(r.conflicts.is_empty())
+}
+```
+
+## 核对规则
+
+1. [csv.mbt](csv.mbt) 区分字段起点、普通字段、引号内和闭引号后四种状态。记录数据起始行，按表头检查宽度和键值。
+2. [compare.mbt](compare.mbt) 将新表列映射到旧表顺序。以含键的完整字符串数组计数，字段边界保留。相同行分别出现 `m` 和 `n` 次时，两边各消去最先出现的 `min(m,n)` 条。完全相同的副本无法区分，保留位置遵循这一顺序约定。
+3. 按指定列对剩余记录分组。仅旧表有记录时全部放入 `removed`，仅新表有记录时全部放入 `added`。两侧各一条才逐字段写入 `changed`。两侧都有记录且任一侧多于一条时，整组进入 `conflicts`，不按行序或相似度猜配，也不拆出推测的增删。`unchanged` 只计已抵消的条数。
+
+## 输入边界与验证
+
+- 逗号分隔，首条记录必须为表头，可带 UTF-8 BOM。支持 CRLF、LF、CR，双引号内允许逗号和换行，`""` 表示一个双引号。字段内的换行原样保留。引号规则参考 [RFC 4180 第 2 节](https://www.rfc-editor.org/rfc/rfc4180#section-2)。
+- 两表列名集合须完全一致，顺序任意。拒绝缺列、多列、重名或空白表头、空白键、字段数不符和不合法的引号。文件中的空白行也要通过校验。
+- 键允许重复。非键字段允许空字符串，未填写和带引号的空字符串等价。保留前导零、非空值周围的空格和大小写。修改编号会改变所属分组，程序不跨编号推断关联。当前只支持单列键。
+- 两表和报告均在内存中，适合小型表格。报告含原始字段，按输入数据的权限保管。程序不修改原表。
+- 下列命令可顺序用于本地或持续集成。检查覆盖库、命令行构建及 [黑盒测试](compare_test.mbt)。[CI](.github/workflows/ci.yml) 还会运行命令行，用 `diff` 将标准输出与 [expected.json](examples/expected.json) 逐字节核对。
+
+```sh
+moon fmt --check
+moon check --frozen --deny-warn
+moon build --frozen --deny-warn
+moon test --frozen --deny-warn
+```
+
+## 许可与依赖
+
+本项目采用 [MIT 许可](LICENSE)。解析、抵消、分组与报告逻辑在本仓库内实现。命令行使用 [MoonBit 标准库](https://github.com/moonbitlang/core) 的文件、环境及 UTF-8 接口，其中文件接口属于实验性 API。标准库适用其上游 [Apache-2.0 许可](https://github.com/moonbitlang/core/blob/main/LICENSE) 和 [NOTICE](https://github.com/moonbitlang/core/blob/main/NOTICE)。本仓库不附带标准库源码、编译器或编译产物。

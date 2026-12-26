@@ -1,0 +1,54 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'kklein1998/rowcheck' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Prepare MoonBit 1.0.0-rc3+59b6157b9
+        shell: bash
+        run: |
+          set -euo pipefail
+          version='1.0.0-rc3%2B59b6157b9'
+          base='https://cli.moonbitlang.com'
+          export MOON_HOME="$RUNNER_TEMP/rowcheck-moon"
+          mkdir -p "$MOON_HOME/lib"
+          cd "$RUNNER_TEMP"
+          curl -fsS --retry 2 "$base/binaries/$version/moonbit-linux-x86_64.tar.gz" -o sdk.tar.gz
+          curl -fsS --retry 2 "$base/cores/core-$version.tar.gz" -o core.tar.gz
+          echo '578dae6dfa7abb5d2a3e7c5072457daeacfeb0ae025623a987a576d43cc10e74  sdk.tar.gz' | sha256sum --check
+          echo '29b5deb23d0deee17dfac59f71a68e74df41d5c6fc3a94a8029a50404c88c5e8  core.tar.gz' | sha256sum --check
+          tar -xzf sdk.tar.gz -C "$MOON_HOME"
+          tar -xzf core.tar.gz -C "$MOON_HOME/lib"
+          chmod +x "$MOON_HOME"/bin/* "$MOON_HOME/bin/internal/tcc"
+          export PATH="$MOON_HOME/bin:$PATH"
+          moon version --all
+          moon -C "$MOON_HOME/lib/core" bundle --target wasm --frozen
+          echo "MOON_HOME=$MOON_HOME" >> "$GITHUB_ENV"
+          echo "$MOON_HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Check, build and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          moon fmt --check
+          moon check --frozen --deny-warn
+          moon build --frozen --deny-warn
+          moon test --frozen --deny-warn
+
+      - name: Compare the example report byte for byte
+        shell: bash
+        run: |
+          set -euo pipefail
+          moon run --frozen cmd/main -- --key 编号 examples/before.csv examples/after.csv > "$RUNNER_TEMP/actual.json"
+          diff -u examples/expected.json "$RUNNER_TEMP/actual.json"
