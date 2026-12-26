@@ -30,7 +30,11 @@ priv enum State {
 
 ///|
 /// Keep physical lines while reading records, including newlines inside quotes.
-fn parse_csv(text : String, side : String) -> Array[Row] raise InputError {
+fn parse_csv(
+  text : String,
+  side : String,
+  separator : Char,
+) -> Array[Row] raise InputError {
   let rows : Array[Row] = []
   let mut cells : Array[String] = []
   let field = StringBuilder()
@@ -62,7 +66,7 @@ fn parse_csv(text : String, side : String) -> Array[Row] raise InputError {
       } else {
         field.write_char(c)
       }
-    } else if c == ',' || newline {
+    } else if c == separator || newline {
       cells.push(field.to_string())
       field.reset()
       state = Start
@@ -112,8 +116,16 @@ fn table(
   text : String,
   side : String,
   keys : Array[String],
+  separator : Char,
 ) -> Table raise InputError {
-  let records = parse_csv(text, side)
+  if separator == '"' ||
+    separator == '\n' ||
+    separator == '\r' ||
+    separator == '\u{feff}' ||
+    separator == '\u{0}' {
+    raise Invalid("\{side}: invalid delimiter")
+  }
+  let records = parse_csv(text, side, separator)
   guard records is [head, ..] else { raise Invalid("\{side}: missing header") }
   let header = head.cells
   let index : Map[String, Int32] = Map([])

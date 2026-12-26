@@ -1,5 +1,5 @@
 ///|
-let usage = "Usage: rowcheck --key COLUMN [--key COLUMN ...] BEFORE.csv AFTER.csv"
+let usage = "Usage: rowcheck --key COLUMN [--key COLUMN ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
 
 ///|
 fn[T] stop(message : String) -> T {
@@ -18,6 +18,17 @@ async fn read(path : String) -> String {
 }
 
 ///|
+fn separator(name : String) -> Char {
+  match name {
+    "comma" => ','
+    "tab" => '\t'
+    "semicolon" => ';'
+    "pipe" => '|'
+    _ => stop("expected comma, tab, semicolon or pipe as delimiter")
+  }
+}
+
+///|
 async fn main {
   let args = @env.args()
   if args is [_, "--help"] {
@@ -26,17 +37,28 @@ async fn main {
   }
   let keys = []
   let mut i = 1
-  while i + 1 < args.length() && args[i] == "--key" {
-    keys.push(args[i + 1])
+  let mut left : Char? = None
+  let mut right : Char? = None
+  while i + 2 < args.length() {
+    match args[i] {
+      "--key" => keys.push(args[i + 1])
+      "--before-sep" if left is None => left = Some(separator(args[i + 1]))
+      "--after-sep" if right is None => right = Some(separator(args[i + 1]))
+      _ => return stop(usage)
+    }
     i += 2
   }
   guard !keys.is_empty() && args.length() == i + 2 else { return stop(usage) }
+  let options = @rowcheck.Options::new(
+    before_sep=left.unwrap_or(','),
+    after_sep=right.unwrap_or(','),
+  )
   let a = read(args[i])
   let b = read(args[i + 1])
   let report : Json = try {
     match keys {
-      [key] => Json(@rowcheck.compare(a, b, key~))
-      _ => Json(@rowcheck.compare_keys(a, b, keys~))
+      [key] => Json(@rowcheck.compare(a, b, key~, options~))
+      _ => Json(@rowcheck.compare_keys(a, b, keys~, options~))
     }
   } catch {
     @rowcheck.Invalid(message) => return stop(message)

@@ -1,4 +1,19 @@
 ///|
+/// The delimiter of each input is explicit. Field contents are never guessed.
+pub struct Options {
+  before_sep : Char
+  after_sep : Char
+}
+
+///|
+pub fn Options::new(
+  before_sep~ : Char = ',',
+  after_sep~ : Char = ',',
+) -> Options {
+  { before_sep, after_sep, }
+}
+
+///|
 #derive(ToJson)
 pub struct FieldChange {
   column : String
@@ -72,8 +87,9 @@ pub fn compare(
   before : String,
   after : String,
   key~ : String,
+  options~ : Options = Options::new(),
 ) -> Report raise InputError {
-  reconcile(before, after, [key], part => part[0])
+  reconcile(before, after, [key], options, part => part[0])
 }
 
 ///|
@@ -82,8 +98,9 @@ pub fn compare_keys(
   before : String,
   after : String,
   keys~ : Array[String],
+  options~ : Options = Options::new(),
 ) -> Comparison[Array[String]] raise InputError {
-  reconcile(before, after, keys, part => part)
+  reconcile(before, after, keys, options, part => part)
 }
 
 ///|
@@ -91,6 +108,7 @@ fn[K] reconcile(
   before : String,
   after : String,
   keys : Array[String],
+  options : Options,
   present : (Array[String]) -> K,
 ) -> Comparison[K] raise InputError {
   if keys.is_empty() {
@@ -103,8 +121,8 @@ fn[K] reconcile(
     }
     seen[name] = true
   }
-  let left = table(before, "before", keys)
-  let right = table(after, "after", keys)
+  let left = table(before, "before", keys, options.before_sep)
+  let right = table(after, "after", keys, options.after_sep)
   let columns = left.header
   let order = columns.map(name => {
     guard right.index.get(name) is Some(i) else {

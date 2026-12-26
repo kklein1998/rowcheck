@@ -38,6 +38,16 @@ moon run --frozen cmd/main -- --key store --key id examples/stores-old.csv examp
 
 单列命令的 `key_column` 和 `key` 保持字符串格式。多列命令将它们表示为按参数次序排列的字符串数组。字段原样逐个比较，即使值里含有分隔符也不会混组。列名不能重复，键的每个部分都必须有值。调用库时使用 `@rowcheck.compare_keys(old, new, keys=["store", "id"])`，返回 `Comparison[Array[String]]`。
 
+## 核对两种导出格式
+
+文件来自不同系统时，可分别设置 `--before-sep` 和 `--after-sep`。取值为 `comma`、`tab`、`semicolon` 或 `pipe`，两侧默认都用逗号。未指定的分隔符留作普通内容。带引号的字段保留原始分隔符和换行。
+
+```sh
+moon run --frozen cmd/main -- --key store --key id --after-sep tab examples/stores-old.csv examples/stores-new.tsv
+```
+
+库调用可传 `options=@rowcheck.Options::new(after_sep='\t')`，也可指定 `before_sep`。键和其他字段都按原文精确比较。
+
 ## 作为库调用
 
 在本模块的其他包中，将 `"kklein1998/rowcheck"` 加入 `moon.pkg` 的 `import`。调用者可直接读取 `Report` 中的数组，遇到输入错误时捕获 `@rowcheck.Invalid(message)`。接口和报告类型见 [compare.mbt](compare.mbt)，记录位置和输入错误见 [csv.mbt](csv.mbt)。
@@ -59,7 +69,7 @@ test "same id, one remaining pair" {
 
 ## 输入边界与验证
 
-- 逗号分隔，首条记录必须为表头，可带 UTF-8 BOM。支持 CRLF、LF、CR，双引号内允许逗号和换行，`""` 表示一个双引号。字段内的换行原样保留。引号规则参考 [RFC 4180 第 2 节](https://www.rfc-editor.org/rfc/rfc4180#section-2)。
+- 默认逗号分隔，首条记录必须为表头，可带 UTF-8 BOM。支持 CRLF、LF、CR，双引号内允许逗号和换行，`""` 表示一个双引号。字段内的换行原样保留。引号规则参考 [RFC 4180 第 2 节](https://www.rfc-editor.org/rfc/rfc4180#section-2)。
 - 两表列名集合须完全一致，顺序任意。拒绝缺列、多列、重名或空白表头、空白键、字段数不符和不合法的引号。文件中的空白行也要通过校验。
 - 键允许重复。非键字段允许空字符串，未填写和带引号的空字符串等价。保留前导零、非空值周围的空格和大小写。修改编号会改变所属分组，程序不跨编号推断关联。
 - 两表和报告均在内存中，适合小型表格。报告含原始字段，按输入数据的权限保管。程序不修改原表。
