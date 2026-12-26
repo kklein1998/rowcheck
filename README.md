@@ -108,6 +108,8 @@ moon build --frozen --deny-warn
 moon test --frozen --deny-warn
 ```
 
+[独立对照测试](oracle_test.mbt) 只用顺序扫描找首个未配对项。用 2 个键、每键 2 个可能值，生成所有 0 至 3 条记录的有序表，共 85 张。逐一交叉核对 7,225 对输入的抵消位置、两侧每条明细的分类、更改值和行数守恒。这个有限范围包含乱序、重复和空数据，不能替代对复杂 CSV 语法的单独检查。
+
 ## 许可与依赖
 
 本项目采用 [MIT 许可](LICENSE)。解析、抵消、分组与报告逻辑在本仓库内实现。命令行使用 [MoonBit 标准库](https://github.com/moonbitlang/core) 的文件、环境及 UTF-8 接口，其中文件接口属于实验性 API。标准库适用其上游 [Apache-2.0 许可](https://github.com/moonbitlang/core/blob/main/LICENSE) 和 [NOTICE](https://github.com/moonbitlang/core/blob/main/NOTICE)。本仓库不附带标准库源码、编译器或编译产物。
