@@ -1,5 +1,5 @@
 ///|
-let usage = "Usage: rowcheck [--summary | --trace] --key COLUMN [--key COLUMN ...] [--ignore COLUMN ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
+let usage = "Usage: rowcheck [--summary | --trace] --key COLUMN [--key COLUMN ...] [--ignore COLUMN ...] [--rename-after FROM TO ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
 
 ///|
 fn[T] stop(message : String) -> T {
@@ -39,6 +39,7 @@ async fn main {
   let mut trace = false
   let keys = []
   let ignore = []
+  let rename_after = []
   let mut i = 1
   let mut left : Char? = None
   let mut right : Char? = None
@@ -53,6 +54,11 @@ async fn main {
       continue
     }
     match args[i] {
+      "--rename-after" if i + 4 < args.length() => {
+        rename_after.push((args[i + 1], args[i + 2]))
+        i += 3
+        continue
+      }
       "--key" => keys.push(args[i + 1])
       "--ignore" => ignore.push(args[i + 1])
       "--before-sep" if left is None => left = Some(separator(args[i + 1]))
@@ -66,6 +72,7 @@ async fn main {
     before_sep=left.unwrap_or(','),
     after_sep=right.unwrap_or(','),
     ignore~,
+    rename_after~,
   )
   let a = read(args[i])
   let b = read(args[i + 1])

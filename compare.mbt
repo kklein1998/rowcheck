@@ -4,6 +4,7 @@ pub struct Options {
   before_sep : Char
   after_sep : Char
   ignore : Array[String]
+  rename_after : Array[(String, String)]
 }
 
 ///|
@@ -11,8 +12,14 @@ pub fn Options::new(
   before_sep~ : Char = ',',
   after_sep~ : Char = ',',
   ignore~ : Array[String] = [],
+  rename_after~ : Array[(String, String)] = [],
 ) -> Options {
-  { before_sep, after_sep, ignore: ignore.copy(), }
+  {
+    before_sep,
+    after_sep,
+    ignore: ignore.copy(),
+    rename_after: rename_after.copy(),
+  }
 }
 
 ///|
@@ -185,8 +192,15 @@ fn[K] reconcile(
     }
     excluded[name] = true
   }
-  let left = table(before, "before", keys, options.before_sep, excluded)
-  let right = table(after, "after", keys, options.after_sep, excluded)
+  let left = table(before, "before", keys, options.before_sep, excluded, [])
+  let right = table(
+    after,
+    "after",
+    keys,
+    options.after_sep,
+    excluded,
+    options.rename_after,
+  )
   let columns = left.header
   let order = columns.map(name => {
     guard right.index.get(name) is Some(i) else {

@@ -112,12 +112,33 @@ priv struct Table {
 }
 
 ///|
+/// Resolve names simultaneously. Neither duplicate input nor duplicate target
+/// columns can be made unambiguous by hiding a column afterwards.
+fn header_index(
+  names : Array[String],
+  side : String,
+) -> Map[String, Int32] raise InputError {
+  let index : Map[String, Int32] = Map([])
+  for i, name in names {
+    if name.trim().is_empty() {
+      raise Invalid("\{side}: blank header at column \{i + 1}")
+    }
+    if index.contains(name) {
+      raise Invalid("\{side}: duplicate header \{Json(name).stringify()}")
+    }
+    index[name] = i
+  }
+  index
+}
+
+///|
 fn table(
   text : String,
   side : String,
   keys : Array[String],
   separator : Char,
   excluded : Map[String, Bool],
+  rename : Array[(String, String)],
 ) -> Table raise InputError {
   if separator == '"' ||
     separator == '\n' ||
@@ -128,16 +149,28 @@ fn table(
   }
   let records = parse_csv(text, side, separator)
   guard records is [head, ..] else { raise Invalid("\{side}: missing header") }
-  let header = head.cells
-  let index : Map[String, Int32] = Map([])
-  for i, name in header {
-    if name.trim().is_empty() {
-      raise Invalid("\{side}: blank header at column \{i + 1}")
+  let raw = header_index(head.cells, side)
+  let (header, index) = if rename.is_empty() {
+    (head.cells, raw)
+  } else {
+    let names = head.cells.copy()
+    let seen : Map[String, Bool] = Map([])
+    for item in rename {
+      let (source, target) = item
+      guard raw.get(source) is Some(i) else {
+        raise Invalid(
+          "\{side}: missing rename source \{Json(source).stringify()}",
+        )
+      }
+      if seen.contains(source) {
+        raise Invalid(
+          "\{side}: repeated rename source \{Json(source).stringify()}",
+        )
+      }
+      seen[source] = true
+      names[i] = target
     }
-    if index.contains(name) {
-      raise Invalid("\{side}: duplicate header \{Json(name).stringify()}")
-    }
-    index[name] = i
+    (names, header_index(names, side))
   }
   let key_indices = keys.map(key => {
     guard index.get(key) is Some(k) else {

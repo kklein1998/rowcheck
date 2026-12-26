@@ -48,6 +48,16 @@ moon run --frozen cmd/main -- --key store --key id --after-sep tab examples/stor
 
 库调用可传 `options=@rowcheck.Options::new(after_sep='\t')`，也可指定 `before_sep`。键和其他字段都按原文精确比较。
 
+## 配对名称不同的列
+
+新系统将原来的 `id` 和 `qty` 改为“编号”和“数量”时，用 `--rename-after 新表原列名 旧表对应列名` 明确对应关系。两个映射同时生效，结果与英文版门店样例相同。
+
+```sh
+moon run --frozen cmd/main -- --key store --key id --rename-after 编号 id --rename-after 数量 qty examples/stores-old.csv examples/stores-relabelled.csv
+```
+
+库参数是 `options=@rowcheck.Options::new(rename_after=[("编号", "id"), ("数量", "qty")])`。映射只作用于新表的表头。分组列、忽略列和报告均用旧表列名。程序会拒绝不存在或重复指定的来源列，以及映射前后任一阶段的重名或空白列。
+
 ## 排除每次导出都会变化的列
 
 每次导出的时间戳不同，会让本来相同的行全部显示为变化。用 `--ignore 导出时间` 排除这一列，重复该选项可排除多个列。库可传 `options=@rowcheck.Options::new(ignore=["导出时间"])`。
@@ -96,7 +106,7 @@ test "same id, one remaining pair" {
 ## 输入边界与验证
 
 - 默认逗号分隔，首条记录必须为表头，可带 UTF-8 BOM。支持 CRLF、LF、CR，双引号内允许逗号和换行，`""` 表示一个双引号。字段内的换行原样保留。引号规则参考 [RFC 4180 第 2 节](https://www.rfc-editor.org/rfc/rfc4180#section-2)。
-- 两表列名集合须完全一致，顺序任意。拒绝缺列、多列、重名或空白表头、空白键、字段数不符和不合法的引号。文件中的空白行也要通过校验。
+- 显式映射后两表列名集合须完全一致，顺序任意。拒绝缺列、多列、重名或空白表头、空白键、字段数不符和不合法的引号。文件中的空白行也要通过校验。
 - 键允许重复。非键字段允许空字符串，未填写和带引号的空字符串等价。保留前导零、非空值周围的空格和大小写。修改编号会改变所属分组，程序不跨编号推断关联。
 - 两表和报告均在内存中，适合小型表格。报告含原始字段，按输入数据的权限保管。程序不修改原表。
 - 下列命令可顺序用于本地或持续集成。检查覆盖库、命令行构建及 [黑盒测试](compare_test.mbt)。[CI](.github/workflows/ci.yml) 还会运行命令行，用 `diff` 将标准输出与 [expected.json](examples/expected.json) 逐字节核对。
