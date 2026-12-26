@@ -1,5 +1,5 @@
 ///|
-let usage = "Usage: rowcheck [--summary] --key COLUMN [--key COLUMN ...] [--ignore COLUMN ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
+let usage = "Usage: rowcheck [--summary | --trace] --key COLUMN [--key COLUMN ...] [--ignore COLUMN ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
 
 ///|
 fn[T] stop(message : String) -> T {
@@ -36,14 +36,19 @@ async fn main {
     return
   }
   let mut summary = false
+  let mut trace = false
   let keys = []
   let ignore = []
   let mut i = 1
   let mut left : Char? = None
   let mut right : Char? = None
   while i + 2 < args.length() {
-    if args[i] == "--summary" && !summary {
-      summary = true
+    if args[i] == "--summary" || args[i] == "--trace" {
+      if summary || trace {
+        return stop(usage)
+      }
+      summary = args[i] == "--summary"
+      trace = !summary
       i += 1
       continue
     }
@@ -66,6 +71,7 @@ async fn main {
   let b = read(args[i + 1])
   let report : Json = try {
     match keys {
+      _ if trace => Json(@rowcheck.audit(a, b, keys~, options~))
       [key] => {
         let r = @rowcheck.compare(a, b, key~, options~)
         if summary {

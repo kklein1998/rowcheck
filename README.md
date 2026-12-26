@@ -64,6 +64,16 @@ moon run --frozen cmd/main -- --summary --key 编号 examples/before.csv example
 
 核对总行数时，旧表为抵消、修改、删除和旧侧待核对行数之和。新表为抵消、修改、新增和新侧待核对行数之和。本选项仅控制成功时的标准输出，报错信息可能含有文件路径或列名。
 
+## 找回被抵消的原始位置
+
+```sh
+moon run --frozen cmd/main -- --trace --key 编号 examples/before.csv examples/after.csv
+```
+
+`--trace` 或 `@rowcheck.audit(old, new, keys=["编号"])` 返回 `report` 与 `matched`。此时键统一用数组表示。样例中按旧表顺序，旧表第 1、6 条分别抵消新表第 4、2 条。每对位置都包含记录序号和物理起始行，修改与冲突留在 `report` 中。
+
+重复副本按照出现次序抵消。指定忽略列时只保证参与核对的字段一致。位置对应关系用来重现程序的选择，无法证明两行来自同一笔业务。`--trace` 与 `--summary` 互斥，默认模式不会保存抵消清单。
+
 ## 作为库调用
 
 在本模块的其他包中，将 `"kklein1998/rowcheck"` 加入 `moon.pkg` 的 `import`。调用者可直接读取 `Report` 中的数组，遇到输入错误时捕获 `@rowcheck.Invalid(message)`。接口和报告类型见 [compare.mbt](compare.mbt)，记录位置和输入错误见 [csv.mbt](csv.mbt)。
@@ -80,7 +90,7 @@ test "same id, one remaining pair" {
 ## 核对规则
 
 1. [csv.mbt](csv.mbt) 区分字段起点、普通字段、引号内和闭引号后四种状态。记录数据起始行，按表头检查宽度和键值。
-2. [compare.mbt](compare.mbt) 将新表列映射到旧表顺序。以含键的完整字符串数组计数，字段边界保留。相同行分别出现 `m` 和 `n` 次时，两边各消去最先出现的 `min(m,n)` 条。完全相同的副本无法区分，保留位置遵循这一顺序约定。
+2. [compare.mbt](compare.mbt) 将新表列映射到旧表顺序。以含键的完整字符串数组索引新表位置，字段边界保留。相同行分别出现 `m` 和 `n` 次时，两边各消去最先出现的 `min(m,n)` 条。完全相同的副本无法区分，保留位置遵循这一顺序约定。
 3. 按指定列对剩余记录分组。仅旧表有记录时全部放入 `removed`，仅新表有记录时全部放入 `added`。两侧各一条才逐字段写入 `changed`。两侧都有记录且任一侧多于一条时，整组进入 `conflicts`，不按行序或相似度猜配，也不拆出推测的增删。`unchanged` 只计已抵消的条数。
 
 ## 输入边界与验证

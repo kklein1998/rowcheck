@@ -63,23 +63,74 @@ pub type Conflict = Ambiguity[String]
 pub type Report = Comparison[String]
 
 ///|
-/// Count whole rows, including the key. Consume earliest equal copies first.
-/// Cell arrays are never mutated. Array equality keeps field boundaries intact.
-fn remainder(source : Array[Row], other : Array[Row]) -> Array[Row] {
-  let counts : Map[Array[String], Int32] = Map([])
-  for row in other {
-    counts[row.cells] = counts.get_or_default(row.cells, 0) + 1
+/// An occurrence match records locations only. Equal copies use input order.
+#derive(ToJson)
+pub struct Matched {
+  before : Position
+  after : Position
+}
+
+///|
+/// A trace uses tuple keys, even for a single column.
+#derive(ToJson)
+pub struct Audit {
+  report : Comparison[Array[String]]
+  matched : Array[Matched]
+}
+
+///|
+/// Index the right input backwards so a pop consumes the earliest unused copy.
+/// The boolean mask preserves the order of unmatched rows without a second map.
+fn cancel(
+  left : Array[Row],
+  right : Array[Row],
+  matches : Array[Matched]?,
+) -> (Array[Row], Array[Row]) {
+  let slots : Map[Array[String], Array[Int32]] = Map([])
+  let mut i = right.length()
+  while i > 0 {
+    i -= 1
+    slots.get_or_init(right[i].cells, () => []).push(i)
   }
-  let rest = []
-  for row in source {
-    let n = counts.get_or_default(row.cells, 0)
-    if n > 0 {
-      counts[row.cells] = n - 1
-    } else {
-      rest.push(row)
+  let used = FixedArray::make(right.length(), false)
+  let old = []
+  for row in left {
+    guard slots.get(row.cells) is Some(indices) && indices.pop() is Some(j) else {
+      old.push(row)
+      continue
+    }
+    used[j] = true
+    if matches is Some(out) {
+      out.push({ before: row.at, after: right[j].at, })
     }
   }
-  rest
+  let fresh = []
+  for idx, row in right {
+    if !used[idx] {
+      fresh.push(row)
+    }
+  }
+  (old, fresh)
+}
+
+///|
+/// List the input locations of canceled rows, in original left-hand order.
+pub fn audit(
+  before : String,
+  after : String,
+  keys~ : Array[String],
+  options~ : Options = Options::new(),
+) -> Audit raise InputError {
+  let matched = []
+  let report = reconcile(
+    before,
+    after,
+    keys,
+    options,
+    part => part,
+    Some(matched),
+  )
+  { report, matched, }
 }
 
 ///|
@@ -91,7 +142,7 @@ pub fn compare(
   key~ : String,
   options~ : Options = Options::new(),
 ) -> Report raise InputError {
-  reconcile(before, after, [key], options, part => part[0])
+  reconcile(before, after, [key], options, part => part[0], None)
 }
 
 ///|
@@ -102,7 +153,7 @@ pub fn compare_keys(
   keys~ : Array[String],
   options~ : Options = Options::new(),
 ) -> Comparison[Array[String]] raise InputError {
-  reconcile(before, after, keys, options, part => part)
+  reconcile(before, after, keys, options, part => part, None)
 }
 
 ///|
@@ -112,6 +163,7 @@ fn[K] reconcile(
   keys : Array[String],
   options : Options,
   present : (Array[String]) -> K,
+  matches : Array[Matched]?,
 ) -> Comparison[K] raise InputError {
   if keys.is_empty() {
     raise Invalid("expected at least one key column")
@@ -149,8 +201,7 @@ fn[K] reconcile(
     at: row.at,
     cells: order.map(i => row.cells[i]),
   })
-  let old = remainder(left.rows, aligned)
-  let fresh = remainder(aligned, left.rows)
+  let (old, fresh) = cancel(left.rows, aligned, matches)
   let indices = keys.map(k => left.index[k])
   fn identity(row : Row) -> Array[String] {
     indices.map(i => row.cells[i])
