@@ -117,6 +117,7 @@ fn table(
   side : String,
   keys : Array[String],
   separator : Char,
+  excluded : Map[String, Bool],
 ) -> Table raise InputError {
   if separator == '"' ||
     separator == '\n' ||
@@ -159,5 +160,24 @@ fn table(
       }
     }
   }
-  { header, index, rows, }
+  if excluded.is_empty() {
+    return { header, index, rows, }
+  }
+  // Verify the original width first. An ignored field can't hide a broken row.
+  for name, _ in excluded {
+    if !index.contains(name) {
+      raise Invalid("\{side}: missing ignored column \{Json(name).stringify()}")
+    }
+  }
+  let visible = header.filter(name => !excluded.contains(name))
+  let order = visible.map(name => index[name])
+  let visible_index : Map[String, Int32] = Map([])
+  for i, name in visible {
+    visible_index[name] = i
+  }
+  let projected = rows.map(row => Row::{
+    at: row.at,
+    cells: order.map(i => row.cells[i]),
+  })
+  { header: visible, index: visible_index, rows: projected, }
 }

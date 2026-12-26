@@ -3,14 +3,16 @@
 pub struct Options {
   before_sep : Char
   after_sep : Char
+  ignore : Array[String]
 }
 
 ///|
 pub fn Options::new(
   before_sep~ : Char = ',',
   after_sep~ : Char = ',',
+  ignore~ : Array[String] = [],
 ) -> Options {
-  { before_sep, after_sep, }
+  { before_sep, after_sep, ignore: ignore.copy(), }
 }
 
 ///|
@@ -121,8 +123,18 @@ fn[K] reconcile(
     }
     seen[name] = true
   }
-  let left = table(before, "before", keys, options.before_sep)
-  let right = table(after, "after", keys, options.after_sep)
+  let excluded : Map[String, Bool] = Map([])
+  for name in options.ignore {
+    if seen.contains(name) {
+      raise Invalid("cannot ignore key column \{Json(name).stringify()}")
+    }
+    if excluded.contains(name) {
+      raise Invalid("duplicate ignored column \{Json(name).stringify()}")
+    }
+    excluded[name] = true
+  }
+  let left = table(before, "before", keys, options.before_sep, excluded)
+  let right = table(after, "after", keys, options.after_sep, excluded)
   let columns = left.header
   let order = columns.map(name => {
     guard right.index.get(name) is Some(i) else {

@@ -48,6 +48,12 @@ moon run --frozen cmd/main -- --key store --key id --after-sep tab examples/stor
 
 库调用可传 `options=@rowcheck.Options::new(after_sep='\t')`，也可指定 `before_sep`。键和其他字段都按原文精确比较。
 
+## 排除每次导出都会变化的列
+
+每次导出的时间戳不同，会让本来相同的行全部显示为变化。用 `--ignore 导出时间` 排除这一列，重复该选项可排除多个列。库可传 `options=@rowcheck.Options::new(ignore=["导出时间"])`。
+
+被排除的列仍参与输入结构检查，随后从核对和结果中移除。两个文件都必须包含这些列，不能忽略分组键或重复指定同一列。例如忽略“备注”后，备注不同的两行可能会被当成同一条明细。结果仍含其他原始字段，请按需保管。
+
 ## 作为库调用
 
 在本模块的其他包中，将 `"kklein1998/rowcheck"` 加入 `moon.pkg` 的 `import`。调用者可直接读取 `Report` 中的数组，遇到输入错误时捕获 `@rowcheck.Invalid(message)`。接口和报告类型见 [compare.mbt](compare.mbt)，记录位置和输入错误见 [csv.mbt](csv.mbt)。

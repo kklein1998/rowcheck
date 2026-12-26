@@ -1,5 +1,5 @@
 ///|
-let usage = "Usage: rowcheck --key COLUMN [--key COLUMN ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
+let usage = "Usage: rowcheck --key COLUMN [--key COLUMN ...] [--ignore COLUMN ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
 
 ///|
 fn[T] stop(message : String) -> T {
@@ -36,12 +36,14 @@ async fn main {
     return
   }
   let keys = []
+  let ignore = []
   let mut i = 1
   let mut left : Char? = None
   let mut right : Char? = None
   while i + 2 < args.length() {
     match args[i] {
       "--key" => keys.push(args[i + 1])
+      "--ignore" => ignore.push(args[i + 1])
       "--before-sep" if left is None => left = Some(separator(args[i + 1]))
       "--after-sep" if right is None => right = Some(separator(args[i + 1]))
       _ => return stop(usage)
@@ -52,6 +54,7 @@ async fn main {
   let options = @rowcheck.Options::new(
     before_sep=left.unwrap_or(','),
     after_sep=right.unwrap_or(','),
+    ignore~,
   )
   let a = read(args[i])
   let b = read(args[i + 1])
