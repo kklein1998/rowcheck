@@ -1,5 +1,5 @@
 ///|
-let usage = "Usage: rowcheck --key COLUMN [--key COLUMN ...] [--ignore COLUMN ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
+let usage = "Usage: rowcheck [--summary] --key COLUMN [--key COLUMN ...] [--ignore COLUMN ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
 
 ///|
 fn[T] stop(message : String) -> T {
@@ -35,12 +35,18 @@ async fn main {
     println(usage)
     return
   }
+  let mut summary = false
   let keys = []
   let ignore = []
   let mut i = 1
   let mut left : Char? = None
   let mut right : Char? = None
   while i + 2 < args.length() {
+    if args[i] == "--summary" && !summary {
+      summary = true
+      i += 1
+      continue
+    }
     match args[i] {
       "--key" => keys.push(args[i + 1])
       "--ignore" => ignore.push(args[i + 1])
@@ -60,8 +66,22 @@ async fn main {
   let b = read(args[i + 1])
   let report : Json = try {
     match keys {
-      [key] => Json(@rowcheck.compare(a, b, key~, options~))
-      _ => Json(@rowcheck.compare_keys(a, b, keys~, options~))
+      [key] => {
+        let r = @rowcheck.compare(a, b, key~, options~)
+        if summary {
+          Json(r.summary())
+        } else {
+          Json(r)
+        }
+      }
+      _ => {
+        let r = @rowcheck.compare_keys(a, b, keys~, options~)
+        if summary {
+          Json(r.summary())
+        } else {
+          Json(r)
+        }
+      }
     }
   } catch {
     @rowcheck.Invalid(message) => return stop(message)
