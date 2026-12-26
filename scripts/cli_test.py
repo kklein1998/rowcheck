@@ -41,10 +41,15 @@ def main():
             assert new.read_bytes() == data
         summary = run(1, *group, "--check", "--summary", old, new)
         assert summary["conflict_groups"] == 1 and "columns" not in summary
+        review = run(1, "--review", "--check", *group, old, new)
+        positions = [{"record": 1, "line": 2}, {"record": 2, "line": 3}]
+        assert review == {"summary": summary, "groups": [
+            {"group": 1, "before": positions, "after": positions}]}
         trace = run(1, "--trace", *group, "--check", old, new)
         assert not trace["matched"] and len(trace["report"]["conflicts"]) == 1
         for flags in [(), ("--check", "--check", *group), ("--unknown",),
-                      (*group, "--summary", "--trace"), (*group, "--rename-after", "x")]:
+                      (*group, "--summary", "--trace"), (*group, "--review", "--trace"),
+                       (*group, "--rename-after", "x")]:
             run(2, *flags, old, new)
         for data in [b'id,n\n', b'id,n\nA,\xff\n', b'id,n\nA,"open\n', b'id,n\nA\n']:
             new.write_bytes(data)

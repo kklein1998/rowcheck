@@ -92,6 +92,16 @@ moon run --frozen cmd/main -- --trace --key 编号 examples/before.csv examples/
 
 重复副本按照出现次序抵消。指定忽略列时只保证参与核对的字段一致。位置对应关系用来重现程序的选择，无法证明两行来自同一笔业务。`--trace` 与 `--summary` 互斥，默认模式不会保存抵消清单。
 
+## 把待核对位置交给同事
+
+```sh
+moon run --frozen cmd/main -- --review --key 编号 examples/before.csv examples/after.csv
+```
+
+同事已有同版本的原表时，可用 `--review` 或 `report.review()` 生成计数和待核对位置清单。样例中第 1 组要看旧表第 5、6 行和新表第 2、7 行。两边是整组候选，不能把两列按顺序一一配对。组号只在这次报告内有效，原表重新排序后须重新运行。
+
+清单不含列名、分组键值或单元格，仍能看出表格规模和记录位置。它只列出冲突组，清单为空时仍可能存在明确的增删和修改。一次只选一种输出模式，`--check` 可与任何模式配合。
+
 ## 作为库调用
 
 在本模块的其他包中，将 `"kklein1998/rowcheck"` 加入 `moon.pkg` 的 `import`。调用者可直接读取 `Report` 中的数组，遇到输入错误时捕获 `@rowcheck.Invalid(message)`。接口和报告类型见 [compare.mbt](compare.mbt)，记录位置和输入错误见 [csv.mbt](csv.mbt)。

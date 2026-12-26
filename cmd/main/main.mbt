@@ -1,5 +1,5 @@
 ///|
-let usage = "Usage: rowcheck [--check] [--summary | --trace] --key COLUMN [--key COLUMN ...] [--ignore COLUMN ...] [--rename-after FROM TO ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
+let usage = "Usage: rowcheck [--check] [--summary | --trace | --review] --key COLUMN [--key COLUMN ...] [--ignore COLUMN ...] [--rename-after FROM TO ...] [--before-sep SEP] [--after-sep SEP] BEFORE AFTER\nSEP: comma, tab, semicolon or pipe"
 
 ///|
 fn[T] stop(message : String) -> T {
@@ -31,9 +31,13 @@ fn separator(name : String) -> Char {
 ///|
 fn[K : ToJson] output(
   report : @rowcheck.Comparison[K],
-  summary : Bool,
+  mode : String,
 ) -> (Json, Bool) {
-  let json = if summary { Json(report.summary()) } else { Json(report) }
+  let json = match mode {
+    "--summary" => Json(report.summary())
+    "--review" => Json(report.review())
+    _ => Json(report)
+  }
   (json, report.has_differences())
 }
 
@@ -45,8 +49,7 @@ async fn main {
     return
   }
   let mut check = false
-  let mut summary = false
-  let mut trace = false
+  let mut mode = ""
   let keys = []
   let ignore = []
   let rename_after = []
@@ -54,16 +57,15 @@ async fn main {
   let mut left : Char? = None
   let mut right : Char? = None
   while i + 2 < args.length() {
-    if args[i] == "--summary" || args[i] == "--trace" {
-      if summary || trace {
-        return stop(usage)
-      }
-      summary = args[i] == "--summary"
-      trace = !summary
-      i += 1
-      continue
-    }
     match args[i] {
+      "--summary" | "--trace" | "--review" => {
+        if mode != "" {
+          return stop(usage)
+        }
+        mode = args[i]
+        i += 1
+        continue
+      }
       "--check" if !check => {
         check = true
         i += 1
@@ -93,12 +95,12 @@ async fn main {
   let b = read(args[i + 1])
   let (report, differences) = try {
     match keys {
-      _ if trace => {
+      _ if mode == "--trace" => {
         let t = @rowcheck.audit(a, b, keys~, options~)
         (Json(t), t.report.has_differences())
       }
-      [key] => output(@rowcheck.compare(a, b, key~, options~), summary)
-      _ => output(@rowcheck.compare_keys(a, b, keys~, options~), summary)
+      [key] => output(@rowcheck.compare(a, b, key~, options~), mode)
+      _ => output(@rowcheck.compare_keys(a, b, keys~, options~), mode)
     }
   } catch {
     @rowcheck.Invalid(message) => return stop(message)
