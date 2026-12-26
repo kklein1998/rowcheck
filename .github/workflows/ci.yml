@@ -52,3 +52,6 @@ jobs:
           set -euo pipefail
           moon run --frozen cmd/main -- --key 编号 examples/before.csv examples/after.csv > "$RUNNER_TEMP/actual.json"
           diff -u examples/expected.json "$RUNNER_TEMP/actual.json"
+
+      - name: Exercise CLI exit codes and file handling
+        run: python3 -I -B scripts/cli_test.py

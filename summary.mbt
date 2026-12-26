@@ -41,3 +41,12 @@ pub fn[K] Comparison::summary(self : Comparison[K]) -> Summary {
     conflict_after,
   }
 }
+
+///|
+/// Any unresolved group counts as a difference, even with equal row counts.
+pub fn[K] Comparison::has_differences(self : Comparison[K]) -> Bool {
+  !self.added.is_empty() ||
+  !self.removed.is_empty() ||
+  !self.changed.is_empty() ||
+  !self.conflicts.is_empty()
+}
