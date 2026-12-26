@@ -1,5 +1,5 @@
 ///|
-let usage = "Usage: rowcheck --key COLUMN BEFORE.csv AFTER.csv"
+let usage = "Usage: rowcheck --key COLUMN [--key COLUMN ...] BEFORE.csv AFTER.csv"
 
 ///|
 fn[T] stop(message : String) -> T {
@@ -24,11 +24,22 @@ async fn main {
     println(usage)
     return
   }
-  guard args is [_, "--key", key, before, after] else { return stop(usage) }
-  let a = read(before)
-  let b = read(after)
-  let report = @rowcheck.compare(a, b, key~) catch {
+  let keys = []
+  let mut i = 1
+  while i + 1 < args.length() && args[i] == "--key" {
+    keys.push(args[i + 1])
+    i += 2
+  }
+  guard !keys.is_empty() && args.length() == i + 2 else { return stop(usage) }
+  let a = read(args[i])
+  let b = read(args[i + 1])
+  let report : Json = try {
+    match keys {
+      [key] => Json(@rowcheck.compare(a, b, key~))
+      _ => Json(@rowcheck.compare_keys(a, b, keys~))
+    }
+  } catch {
     @rowcheck.Invalid(message) => return stop(message)
   }
-  println(Json(report).stringify(indent=2))
+  println(report.stringify(indent=2))
 }

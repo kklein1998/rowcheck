@@ -8,8 +8,8 @@ pub struct FieldChange {
 
 ///|
 #derive(ToJson)
-pub struct Change {
-  key : String
+pub struct Modification[K] {
+  key : K
   before : Position
   after : Position
   fields : Array[FieldChange]
@@ -18,23 +18,32 @@ pub struct Change {
 ///|
 /// All unresolved records stay together. No implied ordering or pairings.
 #derive(ToJson)
-pub struct Conflict {
-  key : String
+pub struct Ambiguity[K] {
+  key : K
   before : Array[Row]
   after : Array[Row]
 }
 
 ///|
 #derive(ToJson)
-pub struct Report {
-  key_column : String
+pub struct Comparison[K] {
+  key_column : K
   columns : Array[String]
   unchanged : Int32
   added : Array[Row]
   removed : Array[Row]
-  changed : Array[Change]
-  conflicts : Array[Conflict]
+  changed : Array[Modification[K]]
+  conflicts : Array[Ambiguity[K]]
 }
+
+///|
+pub type Change = Modification[String]
+
+///|
+pub type Conflict = Ambiguity[String]
+
+///|
+pub type Report = Comparison[String]
 
 ///|
 /// Count whole rows, including the key. Consume earliest equal copies first.
@@ -64,8 +73,38 @@ pub fn compare(
   after : String,
   key~ : String,
 ) -> Report raise InputError {
-  let left = table(before, "before", key)
-  let right = table(after, "after", key)
+  reconcile(before, after, [key], part => part[0])
+}
+
+///|
+/// Compare tuples in the requested column order, without joining field values.
+pub fn compare_keys(
+  before : String,
+  after : String,
+  keys~ : Array[String],
+) -> Comparison[Array[String]] raise InputError {
+  reconcile(before, after, keys, part => part)
+}
+
+///|
+fn[K] reconcile(
+  before : String,
+  after : String,
+  keys : Array[String],
+  present : (Array[String]) -> K,
+) -> Comparison[K] raise InputError {
+  if keys.is_empty() {
+    raise Invalid("expected at least one key column")
+  }
+  let seen : Map[String, Bool] = Map([])
+  for name in keys {
+    if seen.contains(name) {
+      raise Invalid("duplicate key column \{Json(name).stringify()}")
+    }
+    seen[name] = true
+  }
+  let left = table(before, "before", keys)
+  let right = table(after, "after", keys)
   let columns = left.header
   let order = columns.map(name => {
     guard right.index.get(name) is Some(i) else {
@@ -82,16 +121,19 @@ pub fn compare(
   })
   let old = remainder(left.rows, aligned)
   let fresh = remainder(aligned, left.rows)
-  let k = left.index[key]
-  let groups : Map[String, (Array[Row], Array[Row])] = Map([])
+  let indices = keys.map(k => left.index[k])
+  fn identity(row : Row) -> Array[String] {
+    indices.map(i => row.cells[i])
+  }
+  let groups : Map[Array[String], (Array[Row], Array[Row])] = Map([])
   for row in old {
-    groups.get_or_init(row.cells[k], () => ([], [])).0.push(row)
+    groups.get_or_init(identity(row), () => ([], [])).0.push(row)
   }
   for row in fresh {
-    groups.get_or_init(row.cells[k], () => ([], [])).1.push(row)
+    groups.get_or_init(identity(row), () => ([], [])).1.push(row)
   }
-  let report : Report = {
-    key_column: key,
+  let report : Comparison[K] = {
+    key_column: present(keys.copy()),
     columns,
     unchanged: left.rows.length() - old.length(),
     added: [],
@@ -110,9 +152,15 @@ pub fn compare(
             fields.push({ column, before: a.cells[i], after: b.cells[i], })
           }
         }
-        report.changed.push({ key: id, before: a.at, after: b.at, fields, })
+        report.changed.push({
+          key: present(id),
+          before: a.at,
+          after: b.at,
+          fields,
+        })
       }
-      (before, after) => report.conflicts.push({ key: id, before, after, })
+      (before, after) =>
+        report.conflicts.push({ key: present(id), before, after, })
     }
   }
   report

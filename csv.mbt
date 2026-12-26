@@ -108,7 +108,11 @@ priv struct Table {
 }
 
 ///|
-fn table(text : String, side : String, key : String) -> Table raise InputError {
+fn table(
+  text : String,
+  side : String,
+  keys : Array[String],
+) -> Table raise InputError {
   let records = parse_csv(text, side)
   guard records is [head, ..] else { raise Invalid("\{side}: missing header") }
   let header = head.cells
@@ -122,9 +126,12 @@ fn table(text : String, side : String, key : String) -> Table raise InputError {
     }
     index[name] = i
   }
-  guard index.get(key) is Some(k) else {
-    raise Invalid("\{side}: missing key column \{Json(key).stringify()}")
-  }
+  let key_indices = keys.map(key => {
+    guard index.get(key) is Some(k) else {
+      raise Invalid("\{side}: missing key column \{Json(key).stringify()}")
+    }
+    k
+  })
   let rows = records[1:].to_owned()
   for row in rows {
     if row.cells.length() != header.length() {
@@ -132,8 +139,12 @@ fn table(text : String, side : String, key : String) -> Table raise InputError {
         "\{side} line \{row.at.line}: expected \{header.length()} fields, found \{row.cells.length()}",
       )
     }
-    if row.cells[k].trim().is_empty() {
-      raise Invalid("\{side} line \{row.at.line}: blank key")
+    for k in key_indices {
+      if row.cells[k].trim().is_empty() {
+        raise Invalid(
+          "\{side} line \{row.at.line}: blank key in \{Json(header[k]).stringify()}",
+        )
+      }
     }
   }
   { header, index, rows, }
