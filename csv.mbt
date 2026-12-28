@@ -30,12 +30,13 @@ priv enum State {
 
 ///|
 /// Keep physical lines while reading records, including newlines inside quotes.
-fn parse_csv(
+fn scan_csv(
   text : String,
   side : String,
   separator : Char,
-) -> Array[Row] raise InputError {
-  let rows : Array[Row] = []
+  emit : (Row) -> Unit raise InputError,
+) -> Unit raise InputError {
+  let mut record = 0
   let mut cells : Array[String] = []
   let field = StringBuilder()
   let mut state = Start
@@ -71,7 +72,8 @@ fn parse_csv(
       field.reset()
       state = Start
       if newline {
-        rows.push({ at: { record: rows.length(), line: start, }, cells, })
+        emit({ at: { record, line: start, }, cells, })
+        record += 1
         cells = []
         start = line + 1
       }
@@ -99,16 +101,8 @@ fn parse_csv(
   }
   if !cells.is_empty() || !(state is Start) {
     cells.push(field.to_string())
-    rows.push({ at: { record: rows.length(), line: start, }, cells, })
+    emit({ at: { record, line: start, }, cells, })
   }
-  rows
-}
-
-///|
-priv struct Table {
-  header : Array[String]
-  index : Map[String, Int32]
-  rows : Array[Row]
 }
 
 ///|
@@ -132,14 +126,16 @@ fn header_index(
 }
 
 ///|
-fn table(
+fn scan_table(
   text : String,
   side : String,
   keys : Array[String],
   separator : Char,
   excluded : Map[String, Bool],
   rename : Array[(String, String)],
-) -> Table raise InputError {
+  align : Array[String]?,
+  consume : (Row) -> Unit,
+) -> (Array[String], Map[String, Int32]) raise InputError {
   if separator == '"' ||
     separator == '\n' ||
     separator == '\r' ||
@@ -147,70 +143,92 @@ fn table(
     separator == '\u{0}' {
     raise Invalid("\{side}: invalid delimiter")
   }
-  let records = parse_csv(text, side, separator)
-  guard records is [head, ..] else { raise Invalid("\{side}: missing header") }
-  let raw = header_index(head.cells, side)
-  let (header, index) = if rename.is_empty() {
-    (head.cells, raw)
-  } else {
-    let names = head.cells.copy()
-    let seen : Map[String, Bool] = Map([])
-    for item in rename {
-      let (source, target) = item
-      guard raw.get(source) is Some(i) else {
-        raise Invalid(
-          "\{side}: missing rename source \{Json(source).stringify()}",
-        )
-      }
-      if seen.contains(source) {
-        raise Invalid(
-          "\{side}: repeated rename source \{Json(source).stringify()}",
-        )
-      }
-      seen[source] = true
-      names[i] = target
-    }
-    (names, header_index(names, side))
-  }
-  let key_indices = keys.map(key => {
-    guard index.get(key) is Some(k) else {
-      raise Invalid("\{side}: missing key column \{Json(key).stringify()}")
-    }
-    k
-  })
-  let rows = records[1:].to_owned()
-  for row in rows {
-    if row.cells.length() != header.length() {
-      raise Invalid(
-        "\{side} line \{row.at.line}: expected \{header.length()} fields, found \{row.cells.length()}",
-      )
-    }
-    for k in key_indices {
-      if row.cells[k].trim().is_empty() {
-        raise Invalid(
-          "\{side} line \{row.at.line}: blank key in \{Json(header[k]).stringify()}",
-        )
-      }
-    }
-  }
-  if excluded.is_empty() {
-    return { header, index, rows, }
-  }
-  // Verify the original width first. An ignored field can't hide a broken row.
-  for name, _ in excluded {
-    if !index.contains(name) {
-      raise Invalid("\{side}: missing ignored column \{Json(name).stringify()}")
-    }
-  }
-  let visible = header.filter(name => !excluded.contains(name))
-  let order = visible.map(name => index[name])
+  let mut names : Array[String] = []
+  let mut order : Array[Int32] = []
+  let mut visible : Array[String] = []
+  let mut key_indices : Array[Int32] = []
+  let mut plain = false
   let visible_index : Map[String, Int32] = Map([])
-  for i, name in visible {
-    visible_index[name] = i
-  }
-  let projected = rows.map(row => Row::{
-    at: row.at,
-    cells: order.map(i => row.cells[i]),
+  scan_csv(text, side, separator, row => {
+    if row.at.record == 0 {
+      let raw = header_index(row.cells, side)
+      let (columns, index) = if rename.is_empty() {
+        (row.cells, raw)
+      } else {
+        let names = row.cells.copy()
+        let seen : Map[String, Bool] = Map([])
+        for item in rename {
+          let (source, target) = item
+          guard raw.get(source) is Some(i) else {
+            raise Invalid(
+              "\{side}: missing rename source \{Json(source).stringify()}",
+            )
+          }
+          if seen.contains(source) {
+            raise Invalid(
+              "\{side}: repeated rename source \{Json(source).stringify()}",
+            )
+          }
+          seen[source] = true
+          names[i] = target
+        }
+        (names, header_index(names, side))
+      }
+      key_indices = keys.map(key => {
+        guard index.get(key) is Some(k) else {
+          raise Invalid("\{side}: missing key column \{Json(key).stringify()}")
+        }
+        k
+      })
+
+      names = columns
+      // Verify the original width first. An ignored field can't hide a broken row.
+      for name, _ in excluded {
+        if !index.contains(name) {
+          raise Invalid(
+            "\{side}: missing ignored column \{Json(name).stringify()}",
+          )
+        }
+      }
+
+      let shown = names.filter(name => !excluded.contains(name))
+      visible = align.unwrap_or(shown)
+      order = visible.map(name => {
+        guard index.get(name) is Some(i) else {
+          raise Invalid("\{side}: missing column \{Json(name).stringify()}")
+        }
+        i
+      })
+      if visible.length() != shown.length() {
+        raise Invalid("\{side}: unexpected extra columns")
+      }
+      plain = excluded.is_empty() && names == visible
+      for i, name in visible {
+        visible_index[name] = i
+      }
+    } else {
+      if row.cells.length() != names.length() {
+        raise Invalid(
+          "\{side} line \{row.at.line}: expected \{names.length()} fields, found \{row.cells.length()}",
+        )
+      }
+      for k in key_indices {
+        if row.cells[k].trim().is_empty() {
+          raise Invalid(
+            "\{side} line \{row.at.line}: blank key in \{Json(names[k]).stringify()}",
+          )
+        }
+      }
+
+      if plain {
+        consume(row)
+      } else {
+        consume({ at: row.at, cells: order.map(i => row.cells[i]), })
+      }
+    }
   })
-  { header: visible, index: visible_index, rows: projected, }
+  if names.is_empty() {
+    raise Invalid("\{side}: missing header")
+  }
+  (visible, visible_index)
 }

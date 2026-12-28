@@ -34,7 +34,6 @@ fn[K : ToJson] output(
   mode : String,
 ) -> (Json, Bool) {
   let json = match mode {
-    "--summary" => Json(report.summary())
     "--review" => Json(report.review())
     _ => Json(report)
   }
@@ -95,6 +94,10 @@ async fn main {
   let b = read(args[i + 1])
   let (report, differences) = try {
     match keys {
+      _ if mode == "--summary" => {
+        let counts = @rowcheck.summarize(a, b, keys~, options~)
+        (Json(counts), counts.has_differences())
+      }
       _ if mode == "--trace" => {
         let t = @rowcheck.audit(a, b, keys~, options~)
         (Json(t), t.report.has_differences())

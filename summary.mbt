@@ -50,3 +50,111 @@ pub fn[K] Comparison::has_differences(self : Comparison[K]) -> Bool {
   !self.changed.is_empty() ||
   !self.conflicts.is_empty()
 }
+
+///|
+/// A residual group needs the values of at most one distinct row per side.
+/// Once its multiplicity exceeds one, field comparison is ambiguous.
+priv struct Counts {
+  mut old : Int32
+  mut fresh : Int32
+  mut before : Array[String]
+  mut after : Array[String]
+}
+
+///|
+/// Compare without building a detailed report. Retain one balance for each
+/// distinct row, including ignored-column projection and header reordering.
+/// Input strings are still held in memory.
+pub fn summarize(
+  before : String,
+  after : String,
+  keys~ : Array[String],
+  options~ : Options = Options::new(),
+) -> Summary raise InputError {
+  let balance : Map[Array[String], Int32] = Map([])
+  let mut before_rows = 0
+  let mut after_rows = 0
+  let mut unchanged = 0
+  let (_, indices) = pair_rows(
+    before,
+    after,
+    keys,
+    options,
+    row => {
+      before_rows += 1
+      balance[row.cells] = balance.get(row.cells).unwrap_or(0) + 1
+    },
+    row => {
+      after_rows += 1
+      let old = balance.get(row.cells).unwrap_or(0)
+      if old > 0 {
+        unchanged += 1
+      }
+      balance[row.cells] = old - 1
+    },
+  )
+  let groups : Map[Array[String], Counts] = Map([])
+  for cells, delta in balance {
+    if delta == 0 {
+      continue
+    }
+    let id = indices.map(i => cells[i])
+    let group = groups.get_or_init(id, () => {
+      old: 0,
+      fresh: 0,
+      before: [],
+      after: [],
+    })
+    if delta > 0 {
+      group.old += delta
+      group.before = cells
+    } else {
+      group.fresh -= delta
+      group.after = cells
+    }
+  }
+  let mut changed = 0
+  let mut changed_fields = 0
+  let mut conflict_groups = 0
+  let mut conflict_before = 0
+  let mut conflict_after = 0
+  let mut added = 0
+  let mut removed = 0
+  for _, group in groups {
+    match (group.old, group.fresh) {
+      (0, count) => added += count
+      (count, 0) => removed += count
+      (1, 1) => {
+        changed += 1
+        for i, cell in group.before {
+          if cell != group.after[i] {
+            changed_fields += 1
+          }
+        }
+      }
+      (x, y) => {
+        conflict_groups += 1
+        conflict_before += x
+        conflict_after += y
+      }
+    }
+  }
+  {
+    before_rows,
+    after_rows,
+    unchanged,
+    changed,
+    changed_fields,
+    conflict_groups,
+    conflict_before,
+    conflict_after,
+    added,
+    removed,
+  }
+}
+
+///|
+/// True if at least one occurrence did not cancel.
+pub fn Summary::has_differences(self : Summary) -> Bool {
+  self.unchanged != self.before_rows || self.unchanged != self.after_rows
+}

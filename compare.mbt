@@ -164,14 +164,15 @@ pub fn compare_keys(
 }
 
 ///|
-fn[K] reconcile(
+/// Both consumers use the same schema alignment and validation.
+fn pair_rows(
   before : String,
   after : String,
   keys : Array[String],
   options : Options,
-  present : (Array[String]) -> K,
-  matches : Array[Matched]?,
-) -> Comparison[K] raise InputError {
+  accept_left : (Row) -> Unit,
+  accept_right : (Row) -> Unit,
+) -> (Array[String], Array[Int32]) raise InputError {
   if keys.is_empty() {
     raise Invalid("expected at least one key column")
   }
@@ -192,31 +193,51 @@ fn[K] reconcile(
     }
     excluded[name] = true
   }
-  let left = table(before, "before", keys, options.before_sep, excluded, [])
-  let right = table(
-    after,
-    "after",
+  let (columns, index) = scan_table(
+    before,
+    "before",
     keys,
-    options.after_sep,
+    options.before_sep,
     excluded,
-    options.rename_after,
+    [],
+    None,
+    accept_left,
   )
-  let columns = left.header
-  let order = columns.map(name => {
-    guard right.index.get(name) is Some(i) else {
-      raise Invalid("after: missing column \{Json(name).stringify()}")
-    }
-    i
-  })
-  if right.header.length() != columns.length() {
-    raise Invalid("after: unexpected extra columns")
-  }
-  let aligned = right.rows.map(row => Row::{
-    at: row.at,
-    cells: order.map(i => row.cells[i]),
-  })
-  let (old, fresh) = cancel(left.rows, aligned, matches)
-  let indices = keys.map(k => left.index[k])
+  ignore(
+    scan_table(
+      after,
+      "after",
+      keys,
+      options.after_sep,
+      excluded,
+      options.rename_after,
+      Some(columns),
+      accept_right,
+    ),
+  )
+  (columns, keys.map(k => index[k]))
+}
+
+///|
+fn[K] reconcile(
+  before : String,
+  after : String,
+  keys : Array[String],
+  options : Options,
+  present : (Array[String]) -> K,
+  matches : Array[Matched]?,
+) -> Comparison[K] raise InputError {
+  let before_rows = []
+  let after_rows = []
+  let (columns, indices) = pair_rows(
+    before,
+    after,
+    keys,
+    options,
+    row => before_rows.push(row),
+    row => after_rows.push(row),
+  )
+  let (old, fresh) = cancel(before_rows, after_rows, matches)
   fn identity(row : Row) -> Array[String] {
     indices.map(i => row.cells[i])
   }
@@ -230,7 +251,7 @@ fn[K] reconcile(
   let report : Comparison[K] = {
     key_column: present(keys.copy()),
     columns,
-    unchanged: left.rows.length() - old.length(),
+    unchanged: before_rows.length() - old.length(),
     added: [],
     removed: [],
     changed: [],

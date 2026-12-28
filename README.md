@@ -78,9 +78,11 @@ moon run --frozen cmd/main -- --key store --key id --rename-after 编号 id --re
 moon run --frozen cmd/main -- --summary --key 编号 examples/before.csv examples/after.csv
 ```
 
-`--summary` 仅输出计数，省去列名、键值和单元格内容。库调用为 `report.summary()`。样例中 `changed` 是 1 条修改，`changed_fields` 是 1 个改动字段，`conflict_groups` 是 1 个待核对组。两侧待核对行数分别是 `conflict_before` 和 `conflict_after`，此例均为 2，别的表可能不同。
+`--summary` 仅输出计数，省去列名、键值和单元格内容。只需要统计时可调用 `@rowcheck.summarize(old, new, keys=["编号"])`，它直接按完整行的出现次数计算差额，省去逐条明细报告。已有报告仍可用 `report.summary()`。样例中 `changed` 是 1 条修改，`changed_fields` 是 1 个改动字段，`conflict_groups` 是 1 个待核对组。两侧待核对行数分别是 `conflict_before` 和 `conflict_after`，此例均为 2，别的表可能不同。
 
 核对总行数时，旧表为抵消、修改、删除和旧侧待核对行数之和。新表为抵消、修改、新增和新侧待核对行数之和。本选项仅控制成功时的标准输出，报错信息可能含有文件路径或列名。
+
+例如，同一编号有 100 条完全相同的旧记录，新表只有 96 条相同记录和 1 条不同的记录。此时抵消 96 条，余下 4 条旧记录与 1 条新记录组成 1 个待核对组。只看总数少了 3 条，无法推出究竟哪 3 条被删除。
 
 ## 找回被抵消的原始位置
 
@@ -104,7 +106,13 @@ moon run --frozen cmd/main -- --review --key 编号 examples/before.csv examples
 
 ## 作为库调用
 
-在本模块的其他包中，将 `"kklein1998/rowcheck"` 加入 `moon.pkg` 的 `import`。调用者可直接读取 `Report` 中的数组，遇到输入错误时捕获 `@rowcheck.Invalid(message)`。接口和报告类型见 [compare.mbt](compare.mbt)，记录位置和输入错误见 [csv.mbt](csv.mbt)。
+在另一个 MoonBit 项目根目录运行下面的命令，添加 [Mooncakes 上的 RowCheck](https://mooncakes.io/docs/kklein1998/rowcheck)。
+
+```sh
+moon add kklein1998/rowcheck
+```
+
+在调用方的包目录里，把 `"kklein1998/rowcheck"` 加入 `moon.pkg` 的 `import`。下例只在测试中调用，使用 `import { "kklein1998/rowcheck" } for "test"` 即可。调用者可直接读取 `Report` 中的数组，遇到输入错误时捕获 `@rowcheck.Invalid(message)`。接口和报告类型见 [compare.mbt](compare.mbt)，记录位置和输入错误见 [csv.mbt](csv.mbt)。
 
 ```moonbit
 test "same id, one remaining pair" {
@@ -126,7 +134,7 @@ test "same id, one remaining pair" {
 - 默认逗号分隔，首条记录必须为表头，可带 UTF-8 BOM。支持 CRLF、LF、CR，双引号内允许逗号和换行，`""` 表示一个双引号。字段内的换行原样保留。引号规则参考 [RFC 4180 第 2 节](https://www.rfc-editor.org/rfc/rfc4180#section-2)。
 - 显式映射后两表列名集合须完全一致，顺序任意。拒绝缺列、多列、重名或空白表头、空白键、字段数不符和不合法的引号。文件中的空白行也要通过校验。
 - 键允许重复。非键字段允许空字符串，未填写和带引号的空字符串等价。保留前导零、非空值周围的空格和大小写。修改编号会改变所属分组，程序不跨编号推断关联。
-- 两表和报告均在内存中，适合小型表格。报告含原始字段，按输入数据的权限保管。程序不修改原表。
+- 两份输入均以完整的字符串载入内存。详细模式保留逐条记录，统计模式按不同的行保存计数，重复明细多时更省空间。行内容全部不同时，内存需求仍会随行数增长。报告含原始字段，按输入数据的权限保管。程序不修改原表。
 - 下列命令可顺序用于本地或持续集成。检查覆盖库、命令行构建及 [黑盒测试](compare_test.mbt)。[CI](.github/workflows/ci.yml) 还会运行命令行，用 `diff` 将标准输出与 [expected.json](examples/expected.json) 逐字节核对。
 
 ```sh

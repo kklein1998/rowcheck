@@ -39,3 +39,36 @@ test "empty exports and ignored changes reconcile to zero differences" {
   assert_eq(t.unchanged, 1)
   assert_eq(t.changed_fields, 0)
 }
+
+///|
+test "counting respects compound keys, renames, projections, dialects and quoted newlines" {
+  let left = "shop,id,qty,note,run\r\nA,001,03,\"two\nlines\",1\r\nA,001,03,\"two\nlines\",2\r\nB,001,05,ok,3"
+  let right = "desc|store|id|qty|run\n\"two\nlines\"|A|001|03|9\nok|B|001|5|4\nread|A|001|8|6"
+  let options = @rowcheck.Options::new(after_sep='|', ignore=["run"], rename_after=[
+    ("store", "shop"),
+    ("desc", "note"),
+  ])
+  let keys = ["shop", "id"]
+  let s = @rowcheck.summarize(left, right, keys~, options~)
+  assert_eq(s.unchanged, 1)
+  assert_eq(s.changed, 2)
+  assert_eq(s.changed_fields, 3)
+  assert_eq(s.conflict_groups, 0)
+  assert_true(s.has_differences())
+  let t = @rowcheck.compare_keys(left, right, keys~, options~).summary()
+  assert_eq(Json(s).stringify(), Json(t).stringify())
+}
+
+///|
+test "summary rejects malformed input even when the ignored column is last" {
+  let options = @rowcheck.Options::new(ignore=["run"])
+  for bad in ["id,v,run\nx,z", "id,v,run\n ,z,q", "id,v,run\nx,z,\"bad"] {
+    let ok = try {
+      ignore(@rowcheck.summarize("id,v,run", bad, keys=["id"], options~))
+      false
+    } catch {
+      @rowcheck.Invalid(_) => true
+    }
+    assert_true(ok)
+  }
+}
